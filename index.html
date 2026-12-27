@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>縛りばーし -15 reversi-</title>
+<style>
+  :root{
+    --paper:#f3ecdd;
+    --paper2:#eadfc8;
+    --ink:#26231d;
+    --muted:#7a7263;
+    --shu:#c73e2e;
+    --board:#155c36;
+    --board-line:#0d3d24;
+    --stone-b:#1c1a17;
+    --stone-w:#faf6ec;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  }
+  main{max-width:560px;margin:0 auto;padding:18px 16px 40px}
+  header{text-align:center;margin:6px 0 14px;position:relative}
+  h1{font-size:34px;letter-spacing:.14em;margin:0;font-weight:600}
+  h1 .shu{color:var(--shu)}
+  .subtitle{font-size:14px;letter-spacing:.35em;color:var(--muted);margin-top:2px}
+  .version{position:absolute;right:0;top:4px;font-size:11px;color:var(--muted)}
+  .streak{text-align:center;font-size:13px;color:var(--muted);margin-bottom:10px}
+  .streak b{color:var(--shu);font-size:16px}
+  h2{font-size:15px;letter-spacing:.3em;margin:22px 0 8px;font-weight:600}
+  h2::before{content:"";display:inline-block;width:8px;height:8px;background:var(--shu);margin-right:8px;vertical-align:1px}
+  button{font-family:inherit;cursor:pointer}
+  .hidden{display:none!important}
+
+  /* opponent allocation table */
+  table.opp{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.opp th,table.opp td{padding:4px 6px;border-bottom:1px solid #d8cbae;text-align:center}
+  table.opp th{color:var(--muted);font-weight:600;letter-spacing:.2em}
+  table.opp td.name{text-align:left}
+  table.opp td.hot{color:var(--shu);font-weight:700;font-size:15px}
+
+  /* phase tabs */
+  .tabs{display:flex;gap:0;border:1.5px solid var(--ink);margin-bottom:6px}
+  .tabs button{
+    flex:1;background:transparent;border:none;padding:9px 0 7px;font-size:15px;color:var(--ink);
+    letter-spacing:.25em;
+  }
+  .tabs button + button{border-left:1px solid var(--ink)}
+  .tabs button.on{background:var(--ink);color:var(--paper)}
+  .tabs button .rem{display:block;font-size:10.5px;letter-spacing:0;color:var(--shu);margin-top:1px}
+  .tabs button.on .rem{color:#f0b8ae}
+  .tabs button .rem.done{color:var(--muted)}
+  .tabs button.on .rem.done{color:#b7ad97}
+
+  /* allocation rows */
+  .prow{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px dotted #cbbd9c}
+  .prow .pname{flex:1;font-size:13.5px;min-width:86px;line-height:1.25}
+  .prow .dots{min-width:102px;text-align:right;font-size:10px;letter-spacing:1px;color:var(--ink);white-space:nowrap}
+  .prow .dots .off{color:#d5c8a8}
+  .prow .val{width:26px;text-align:center;font-size:17px;font-weight:700}
+  .step{
+    width:34px;height:34px;border-radius:50%;border:1.5px solid var(--ink);
+    background:var(--paper);color:var(--ink);font-size:18px;line-height:1;padding:0;
+  }
+  .step:active{background:var(--ink);color:var(--paper)}
+  .step:disabled{opacity:.25}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .chips button{
+    background:transparent;border:1px solid var(--muted);color:var(--ink);
+    padding:6px 13px;font-size:13px;border-radius:999px;
+  }
+  .chips button.on{background:var(--shu);border-color:var(--shu);color:#fff}
+
+  .start{
+    display:block;width:100%;margin-top:24px;padding:15px 0;border:none;
+    background:var(--shu);color:#fff;font-size:18px;letter-spacing:.4em;
+  }
+  .start:disabled{background:#c9bda0;color:#8a8069}
+
+  /* spectate */
+  .wishline{text-align:center;font-size:13.5px;line-height:1.7;margin:4px 0 10px}
+  .wishline b{color:var(--shu)}
+  .scoreline{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin-bottom:8px}
+  .scoreline .num{font-size:22px;font-weight:700}
+  .scoreline .meta{color:var(--muted);font-size:13px;letter-spacing:.15em}
+  .board{
+    display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;
+    background:var(--board);border:3px solid var(--board-line);padding:2px;gap:2px;
+  }
+  .cell{background:#1a6a40;position:relative;display:flex;align-items:center;justify-content:center}
+  .cell .stone{width:84%;height:84%;border-radius:50%}
+  .cell .stone.b{background:radial-gradient(circle at 35% 30%,#4a463f,var(--stone-b) 65%)}
+  .cell .stone.w{background:radial-gradient(circle at 35% 30%,#fffdf6,var(--stone-w) 65%);border:1px solid #cfc4a8}
+  .cell.last::after{
+    content:"";position:absolute;inset:4%;border:2.5px solid var(--shu);border-radius:50%;
+  }
+  .breakdown{font-size:13px;line-height:1.8;margin-top:12px;min-height:48px}
+  .breakdown .mv{font-size:16px;font-weight:700}
+  .breakdown .pt{color:var(--shu);font-weight:700}
+  .controls{display:flex;gap:8px;margin-top:12px}
+  .controls button{
+    flex:1;background:transparent;border:1.5px solid var(--ink);color:var(--ink);
+    padding:10px 0;font-size:14px;letter-spacing:.1em;
+  }
+  .controls button:active{background:var(--ink);color:var(--paper)}
+  .movelist{
+    margin-top:14px;font-size:12px;line-height:1.9;color:#4c463a;
+    font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;
+  }
+  .result{text-align:center;margin-top:20px}
+  .result .verdict{font-size:34px;letter-spacing:.3em;font-weight:600}
+  .result .verdict.win{color:var(--shu)}
+  .result .sub{color:var(--muted);font-size:14px;margin-top:4px}
+  .result .btns{display:flex;gap:10px;margin-top:18px}
+  .result .btns button{flex:1;padding:13px 0;font-size:15px;letter-spacing:.15em}
+  .btn-main{background:var(--shu);border:none;color:#fff}
+  .btn-sub{background:transparent;border:1.5px solid var(--ink);color:var(--ink)}
+  footer{text-align:center;color:var(--muted);font-size:11.5px;margin-top:34px;letter-spacing:.15em}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="version">v0.1.0</div>
+    <h1>縛り<span class="shu">ばー</span>し</h1>
+    <div class="subtitle">-15 reversi-</div>
+  </header>
+  <div class="streak" id="streak"></div>
+
+  <!-- allocation -->
+  <section id="allocScreen">
+    <h2>相手の配分</h2>
+    <table class="opp" id="oppTable"></table>
+
+    <h2>あなたの配分</h2>
+    <div class="tabs" id="phaseTabs"></div>
+    <div id="paramRows"></div>
+    <div class="chips" id="presets"></div>
+
+    <h2>先手・後手</h2>
+    <div class="chips" id="wishChips"></div>
+
+    <button class="start" id="startBtn">対戦開始</button>
+  </section>
+
+  <!-- spectate -->
+  <section id="gameScreen" class="hidden">
+    <div class="wishline" id="wishLine"></div>
+    <div class="scoreline">
+      <span id="scoreYou"></span>
+      <span class="meta" id="scoreMeta"></span>
+      <span id="scoreOpp"></span>
+    </div>
+    <div class="board" id="board"></div>
+    <div class="breakdown" id="breakdown"></div>
+    <div class="controls" id="controls">
+      <button id="pauseBtn">一時停止</button>
+      <button id="stepBtn">1手進める</button>
+      <button id="speedBtn">速度 ×1</button>
+      <button id="finishBtn">最後まで</button>
+    </div>
+    <div class="result hidden" id="resultBox">
+      <div class="verdict" id="verdict"></div>
+      <div class="sub" id="resultSub"></div>
+      <div class="btns">
+        <button class="btn-main" id="nextBtn">次の相手</button>
+        <button class="btn-sub" id="rematchBtn">同じ相手に再戦</button>
+      </div>
+    </div>
+    <div class="movelist" id="moveList"></div>
+  </section>
+
+  <footer>石を置かないリバーシ。15点の配分だけが、あなたの手。</footer>
+</main>
+
+<script>
+"use strict";
+/* ================= logic (pure, testable) ================= */
+const BLACK = 1, WHITE = -1;
+const PHASE_NAMES = ["序盤", "中盤", "終盤"];
+const PARAMS = [
+  { key: "few",     label: "返す石を少なくする" },
+  { key: "many",    label: "石を多く返す" },
+  { key: "corner",  label: "隅の周りを避ける" },
+  { key: "ownMob",  label: "自分の置ける場所を増やす" },
+  { key: "oppMob",  label: "相手の置ける場所を減らす" },
+  { key: "stable",  label: "確定石を増やす" },
+  { key: "reserve", label: "自分だけの場所を温存する" },
+  { key: "special", label: "定石通りに進める" }, // 中盤・終盤ではパリティチェック
+];
+const SPECIAL_LABELS = ["定石通りに進める", "パリティチェック", "パリティチェック"];
+const POS = [
+   6,-2, 2, 1, 1, 2,-2, 6,
+  -2,-4,-1,-1,-1,-1,-4,-2,
+   2,-1, 2, 0, 0, 2,-1, 2,
+   1,-1, 0, 0, 0, 0,-1, 1,
+   1,-1, 0, 0, 0, 0,-1, 1,
+   2,-1, 2, 0, 0, 2,-1, 2,
+  -2,-4,-1,-1,-1,-1,-4,-2,
+   6,-2, 2, 1, 1, 2,-2, 6,
+];
+const GRADIENT = [1, 0.8, 0.6, 0.4, 0.2];
+const POINTS = 15;
+const CORNERS = [0, 7, 56, 63];
+
+function coord(i) { return "abcdefgh"[i % 8] + (Math.floor(i / 8) + 1); }
+function parseCoord(s) { return (s.charCodeAt(1) - 49) * 8 + (s.charCodeAt(0) - 97); }
+
+function initialBoard() {
+  const b = new Array(64).fill(0);
+  b[parseCoord("d4")] = WHITE; b[parseCoord("e5")] = WHITE;
+  b[parseCoord("e4")] = BLACK; b[parseCoord("d5")] = BLACK;
+  return b;
+}
+function flipsFor(board, i, player) {
+  if (board[i] !== 0) return [];
+  const x = i % 8, y = Math.floor(i / 8), out = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (dx === 0 && dy === 0) continue;
+    const line = [];
+    let cx = x + dx, cy = y + dy;
+    while (cx >= 0 && cx < 8 && cy >= 0 && cy < 8 && board[cy * 8 + cx] === -player) {
+      line.push(cy * 8 + cx); cx += dx; cy += dy;
+    }
+    if (line.length && cx >= 0 && cx < 8 && cy >= 0 && cy < 8 && board[cy * 8 + cx] === player) {
+      out.push(...line);
+    }
+  }
+  return out;
+}
+function legalMoves(board, player) {
+  const moves = [];
+  for (let i = 0; i < 64; i++) {
+    const f = flipsFor(board, i, player);
+    if (f.length) moves.push({ i, flips: f });
+  }
+  return moves;
+}
+function applyMove(board, move, player) {
+  const b = board.slice();
+  b[move.i] = player;
+  for (const j of move.flips) b[j] = player;
+  return b;
+}
+function countStones(board) {
+  let black = 0, white = 0;
+  for (const v of board) { if (v === BLACK) black++; else if (v === WHITE) white++; }
+  return { black, white };
+}
+function phaseFor(moveCount, board, currentPhase) {
+  const corners = CORNERS.filter(c => board[c] !== 0).length;
+  let p = 0;
+  if (moveCount >= 40 || corners >= 2) p = 2;
+  else if (moveCount >= 20 || corners >= 1) p = 1;
+  return Math.max(currentPhase || 0, p);
+}
+/* rank multipliers by distinct value; values sorted best-first by caller */
+function gradientMultipliers(sortedDistinctValues) {
+  const map = new Map();
+  sortedDistinctValues.forEach((v, idx) => {
+    map.set(v, idx < GRADIENT.length ? GRADIENT[idx] : 0);
+  });
+  return map;
+}
+function dangerSquares(board) {
+  const set = new Set();
+  for (const c of CORNERS) {
+    if (board[c] !== 0) continue;
+    const cx = c % 8, cy = Math.floor(c / 8);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = cx + dx, y = cy + dy;
+      if (x >= 0 && x < 8 && y >= 0 && y < 8 && !(x === cx && y === cy)) set.add(y * 8 + x);
+    }
+  }
+  return set;
+}
+function stableCount(board, player) {
+  const set = new Set();
+  const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  for (const c of CORNERS) {
+    const col = board[c];
+    if (col === 0) continue;
+    const cx = c % 8, cy = Math.floor(c / 8);
+    set.add(c);
+    for (const [dx, dy] of dirs) {
+      let x = cx + dx, y = cy + dy;
+      while (x >= 0 && x < 8 && y >= 0 && y < 8 && board[y * 8 + x] === col) {
+        set.add(y * 8 + x); x += dx; y += dy;
+      }
+    }
+  }
+  let n = 0;
+  for (const i of set) if (board[i] === player) n++;
+  return n;
+}
+function oddRegionSquares(board) {
+  const seen = new Array(64).fill(false);
+  const odd = new Set();
+  for (let s = 0; s < 64; s++) {
+    if (board[s] !== 0 || seen[s]) continue;
+    const region = [], stack = [s];
+    seen[s] = true;
+    while (stack.length) {
+      const i = stack.pop();
+      region.push(i);
+      const x = i % 8, y = Math.floor(i / 8);
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || nx >= 8 || ny < 0 || ny >= 8) continue;
+        const j = ny * 8 + nx;
+        if (board[j] === 0 && !seen[j]) { seen[j] = true; stack.push(j); }
+      }
+    }
+    if (region.length % 2 === 1) for (const i of region) odd.add(i);
+  }
+  return odd;
+}
+/* opening sequences (standard-style lines, legality verified in tests) */
+const JOSEKI = [
+  "f5 f6 e6 f4 g5 h4 g3 g4 h5 f2",
+  "f5 d6 c3 d3 c4 f4 e3 g5 g6 f6",
+  "f5 f6 e6 d6 c5 c4 d7 b4 g6 f7",
+  "c4 e3 f4 c5 e2 b4 c6 g3 e6 f2",
+  "f5 f4 e3 f2 f3 g5 h5 g3 c4 f6",
+  "c4 c3 d3 c5 f6 e2 c2 f3 e3 f5",
+  "f5 d6 c5 f4 d3 e3 f2 c3 b3 g6",
+  "e6 d6 c5 f4 e7 c6 c7 b6 a5 f7",
+].map(s => s.split(" ").map(parseCoord));
+/* only the 4 symmetries that preserve the initial black/white placement */
+const SYMMETRIES = [
+  (x, y) => [x, y], (x, y) => [7 - x, 7 - y],
+  (x, y) => [y, x], (x, y) => [7 - y, 7 - x],
+];
+function josekiNextSquares(history) {
+  const next = new Set();
+  if (history.some(h => h < 0)) return next; // pass = deviated
+  for (const seq of JOSEKI) {
+    if (history.length >= seq.length) continue;
+    for (const tf of SYMMETRIES) {
+      const t = seq.map(i => { const [x, y] = tf(i % 8, Math.floor(i / 8)); return y * 8 + x; });
+      let ok = true;
+      for (let k = 0; k < history.length; k++) if (t[k] !== history[k]) { ok = false; break; }
+      if (ok) next.add(t[history.length]);
+    }
+  }
+  return next;
+}
+/* score every legal move; allocation = array of 8 numbers for this phase */
+function scoreMoves(board, player, allocation, phase, history) {
+  const moves = legalMoves(board, player);
+  if (!moves.length) return [];
+  const oppLegal = new Set(legalMoves(board, -player).map(m => m.i));
+  const danger = dangerSquares(board);
+  const stableBefore = stableCount(board, player);
+  const specialSet = phase === 0 ? josekiNextSquares(history || []) : oddRegionSquares(board);
+
+  const enriched = moves.map(m => {
+    const after = applyMove(board, m, player);
+    return {
+      i: m.i, flips: m.flips, after,
+      flipCount: m.flips.length,
+      ownMob: legalMoves(after, player).length,
+      oppMob: legalMoves(after, -player).length,
+      stableGain: stableCount(after, player) - stableBefore,
+    };
+  });
+  const grad = (values, ascending) => {
+    const distinct = [...new Set(values)].sort((a, b) => ascending ? a - b : b - a);
+    return gradientMultipliers(distinct);
+  };
+  const gFew = grad(enriched.map(m => m.flipCount), true);
+  const gMany = grad(enriched.map(m => m.flipCount), false);
+  const gOwn = grad(enriched.map(m => m.ownMob), false);
+  const gOpp = grad(enriched.map(m => m.oppMob), true);
+
+  return enriched.map(m => {
+    const parts = [{ label: "場所の強さ", points: POS[m.i] }];
+    let score = POS[m.i];
+    const add = (idx, label, points) => {
+      if (points !== 0) { parts.push({ label, points }); score += points; }
+    };
+    add(0, PARAMS[0].label, allocation[0] * gFew.get(m.flipCount));
+    add(1, PARAMS[1].label, allocation[1] * gMany.get(m.flipCount));
+    if (!danger.has(m.i)) add(2, PARAMS[2].label, allocation[2]);
+    add(3, PARAMS[3].label, allocation[3] * gOwn.get(m.ownMob));
+    add(4, PARAMS[4].label, allocation[4] * gOpp.get(m.oppMob));
+    if (m.stableGain > 0) add(5, PARAMS[5].label, allocation[5]);
+    if (oppLegal.has(m.i)) add(6, PARAMS[6].label, allocation[6]);
+    if (specialSet.has(m.i)) add(7, SPECIAL_LABELS[phase], allocation[7]);
+    return { i: m.i, flips: m.flips, score, parts };
+  });
+}
+function chooseMove(board, player, allocation, phase, history, rng) {
+  const scored = scoreMoves(board, player, allocation, phase, history);
+  if (!scored.length) return null;
+  const best = Math.max(...scored.map(m => m.score));
+  const tied = scored.filter(m => m.score === best);
+  return tied[Math.floor((rng || Math.random)() * tied.length)];
+}
+/* opponent generation: one emphasized parameter per phase gets 6-9 */
+function randomAllocation(rng) {
+  const a = new Array(8).fill(0);
+  for (let n = 0; n < POINTS; n++) a[Math.floor(rng() * 8)]++;
+  return a;
+}
+function generateOpponent(rng) {
+  rng = rng || Math.random;
+  const allocation = [], emphasized = [];
+  for (let phase = 0; phase < 3; phase++) {
+    const hot = Math.floor(rng() * 8);
+    const hotPoints = 6 + Math.floor(rng() * 4); // 6-9
+    const a = new Array(8).fill(0);
+    a[hot] = hotPoints;
+    for (let n = hotPoints; n < POINTS; n++) a[Math.floor(rng() * 8)]++;
+    allocation.push(a);
+    emphasized.push(hot);
+  }
+  return { allocation, emphasized, wish: drawWish(emphasized, rng) };
+}
+/* wish: "first" | "second" | "either" */
+const WISH_OF_PARAM = ["second", "first", "either", "first", "first", "either", "second", "first"];
+function wishOfParam(phase, paramIdx) {
+  if (paramIdx === 7) return phase === 0 ? "first" : "second"; // 定石=先手寄り, パリティ=後手寄り
+  return WISH_OF_PARAM[paramIdx];
+}
+function drawWish(emphasized, rng) {
+  const votes = { first: 0, second: 0, either: 0 };
+  emphasized.forEach((p, phase) => votes[wishOfParam(phase, p)]++);
+  let mapped = wishOfParam(0, emphasized[0]);
+  for (const w of ["first", "second", "either"]) if (votes[w] > votes[mapped]) mapped = w;
+  const r = rng();
+  if (r < 0.6) return mapped;
+  const others = ["first", "second", "either"].filter(w => w !== mapped);
+  return others[r < 0.8 ? 0 : 1];
+}
+function decideWish(playerWish, opponentWish, rng) {
+  rng = rng || Math.random;
+  if (playerWish === opponentWish) {
+    return { playerIsBlack: rng() < 0.5, reason: "draw" };
+  }
+  if (playerWish === "either") return { playerIsBlack: opponentWish === "second", reason: "yield" };
+  if (opponentWish === "either") return { playerIsBlack: playerWish === "first", reason: "yield" };
+  return { playerIsBlack: playerWish === "first", reason: "both" };
+}
+/* full auto game for tests; allocations = [phase][param] for each side */
+function playGame(playerAlloc, opponentAlloc, playerIsBlack, rng) {
+  rng = rng || Math.random;
+  let board = initialBoard();
+  let turn = BLACK, moveCount = 0, phase = 0;
+  const history = [];
+  const allocOf = color => (color === BLACK) === playerIsBlack ? playerAlloc : opponentAlloc;
+  while (true) {
+    phase = phaseFor(moveCount, board, phase);
+    const moves = legalMoves(board, turn);
+    if (!moves.length) {
+      if (!legalMoves(board, -turn).length) break;
+      history.push(-1);
+      turn = -turn;
+      continue;
+    }
+    const chosen = chooseMove(board, turn, allocOf(turn)[phase], phase, history, rng);
+    board = applyMove(board, chosen, turn);
+    history.push(chosen.i);
+    moveCount++;
+    turn = -turn;
+  }
+  const counts = countStones(board);
+  const playerStones = playerIsBlack ? counts.black : counts.white;
+  const opponentStones = playerIsBlack ? counts.white : counts.black;
+  return { board, history, moveCount, counts, playerStones, opponentStones,
+           result: playerStones > opponentStones ? "win" : playerStones < opponentStones ? "lose" : "draw" };
+}
+const GameLogic = { BLACK, WHITE, PHASE_NAMES, PARAMS, SPECIAL_LABELS, POS, GRADIENT, POINTS,
+  coord, parseCoord, initialBoard, flipsFor, legalMoves, applyMove, countStones, phaseFor,
+  gradientMultipliers, dangerSquares, stableCount, oddRegionSquares, JOSEKI, SYMMETRIES,
+  josekiNextSquares, scoreMoves, chooseMove, randomAllocation, generateOpponent,
+  wishOfParam, drawWish, decideWish, playGame };
+if (typeof module !== "undefined" && module.exports) module.exports = GameLogic;
+
+/* ================= UI ================= */
+if (typeof document !== "undefined" && document.getElementById("allocScreen")) {
+  const $ = id => document.getElementById(id);
+  const WISH_LABELS = { first: "先手希望", second: "後手希望", either: "相手に合わせる" };
+  const PRESETS = [
+    { name: "バランス", a: [3, 0, 2, 3, 3, 1, 2, 1] },
+    { name: "温存型", a: [2, 0, 2, 2, 2, 1, 5, 1] },
+    { name: "着手数型", a: [2, 0, 1, 5, 5, 0, 1, 1] },
+    { name: "欲張り型", a: [0, 6, 1, 2, 2, 2, 0, 2] },
+    { name: "ランダム", a: null },
+    { name: "相手と同じ", a: "opp" },
+  ];
+  let opponent = generateOpponent(Math.random);
+  let playerAlloc = [PRESETS[0].a.slice(), PRESETS[0].a.slice(), PRESETS[0].a.slice()];
+  let curPhase = 0;
+  let playerWish = "either";
+  let streak = 0;
+
+  let game = null; // spectate state
+  let timer = null, speed = 1, paused = false;
+
+  function renderStreak() {
+    $("streak").innerHTML = streak > 0 ? "連勝 <b>" + streak + "</b>" : "連勝 0";
+  }
+  function paramLabel(phase, idx) {
+    return idx === 7 ? SPECIAL_LABELS[phase] : PARAMS[idx].label;
+  }
+  function renderOpponent() {
+    let html = "<tr><th></th>" + PHASE_NAMES.map(p => "<th>" + p + "</th>").join("") + "</tr>";
+    for (let idx = 0; idx < 8; idx++) {
+      html += "<tr><td class='name'>" + paramLabel(0, idx) +
+        (idx === 7 ? "／パリティ" : "") + "</td>";
+      for (let phase = 0; phase < 3; phase++) {
+        const v = opponent.allocation[phase][idx];
+        html += "<td class='" + (v >= 6 ? "hot" : "") + "'>" + v + "</td>";
+      }
+      html += "</tr>";
+    }
+    $("oppTable").innerHTML = html;
+  }
+  function phaseTotal(phase) { return playerAlloc[phase].reduce((s, v) => s + v, 0); }
+  function renderTabs() {
+    $("phaseTabs").innerHTML = PHASE_NAMES.map((name, phase) => {
+      const rem = POINTS - phaseTotal(phase);
+      return "<button data-phase='" + phase + "' class='" + (phase === curPhase ? "on" : "") + "'>" +
+        name + "<span class='rem" + (rem === 0 ? " done" : "") + "'>" +
+        (rem === 0 ? "15点 配分済み" : "あと" + rem + "点") + "</span></button>";
+    }).join("");
+    for (const btn of $("phaseTabs").querySelectorAll("button")) {
+      btn.onclick = () => { curPhase = Number(btn.dataset.phase); renderAlloc(); };
+    }
+  }
+  function dots(v) {
+    let s = "";
+    for (let n = 0; n < POINTS; n++) s += n < v ? "●" : "<span class='off'>●</span>";
+    return s;
+  }
+  function renderRows() {
+    const rem = POINTS - phaseTotal(curPhase);
+    $("paramRows").innerHTML = PARAMS.map((p, idx) => {
+      const v = playerAlloc[curPhase][idx];
+      return "<div class='prow'><div class='pname'>" + paramLabel(curPhase, idx) + "</div>" +
+        "<div class='dots'>" + dots(v) + "</div>" +
+        "<button class='step' data-act='dec' data-idx='" + idx + "'" + (v === 0 ? " disabled" : "") + ">−</button>" +
+        "<div class='val'>" + v + "</div>" +
+        "<button class='step' data-act='inc' data-idx='" + idx + "'" + (rem === 0 ? " disabled" : "") + ">＋</button></div>";
+    }).join("");
+    for (const btn of $("paramRows").querySelectorAll("button")) {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.idx);
+        if (btn.dataset.act === "inc" && phaseTotal(curPhase) < POINTS) playerAlloc[curPhase][idx]++;
+        if (btn.dataset.act === "dec" && playerAlloc[curPhase][idx] > 0) playerAlloc[curPhase][idx]--;
+        renderAlloc();
+      };
+    }
+  }
+  function renderPresets() {
+    $("presets").innerHTML = PRESETS.map((p, i) =>
+      "<button data-i='" + i + "'>" + p.name + "</button>").join("");
+    for (const btn of $("presets").querySelectorAll("button")) {
+      btn.onclick = () => {
+        const p = PRESETS[Number(btn.dataset.i)];
+        for (let phase = 0; phase < 3; phase++) {
+          if (p.a === null) playerAlloc[phase] = randomAllocation(Math.random);
+          else if (p.a === "opp") playerAlloc[phase] = opponent.allocation[phase].slice();
+          else playerAlloc[phase] = p.a.slice();
+        }
+        renderAlloc();
+      };
+    }
+  }
+  function renderWish() {
+    $("wishChips").innerHTML = ["first", "second", "either"].map(w =>
+      "<button data-w='" + w + "' class='" + (playerWish === w ? "on" : "") + "'>" +
+      WISH_LABELS[w] + "</button>").join("");
+    for (const btn of $("wishChips").querySelectorAll("button")) {
+      btn.onclick = () => { playerWish = btn.dataset.w; renderWish(); };
+    }
+  }
+  function renderAlloc() {
+    renderStreak(); renderOpponent(); renderTabs(); renderRows();
+    $("startBtn").disabled = ![0, 1, 2].every(p => phaseTotal(p) === POINTS);
+  }
+
+  /* ---- spectate ---- */
+  function startMatch() {
+    const decision = decideWish(playerWish, opponent.wish, Math.random);
+    game = {
+      board: initialBoard(), turn: BLACK, moveCount: 0, phase: 0,
+      history: [], lastMove: -1, playerIsBlack: decision.playerIsBlack,
+      finished: false, log: [],
+    };
+    const reasonText = decision.reason === "draw" ? "希望が重なったので抽選の結果、"
+      : decision.reason === "yield" ? "" : "お互いの希望が通って、";
+    $("wishLine").innerHTML = "相手は<b>" + WISH_LABELS[opponent.wish] + "</b>でした。" + reasonText +
+      "あなたが<b>" + (decision.playerIsBlack ? "先手（黒）" : "後手（白）") + "</b>です。";
+    $("allocScreen").classList.add("hidden");
+    $("gameScreen").classList.remove("hidden");
+    $("resultBox").classList.add("hidden");
+    $("controls").classList.remove("hidden");
+    $("breakdown").innerHTML = "";
+    paused = false; $("pauseBtn").textContent = "一時停止";
+    renderGame();
+    schedule();
+  }
+  function allocOf(color) {
+    return (color === BLACK) === game.playerIsBlack ? playerAlloc : opponent.allocation;
+  }
+  function stepOnce() {
+    if (!game || game.finished) return false;
+    game.phase = phaseFor(game.moveCount, game.board, game.phase);
+    const moves = legalMoves(game.board, game.turn);
+    if (!moves.length) {
+      if (!legalMoves(game.board, -game.turn).length) { finishGame(); return false; }
+      game.history.push(-1);
+      game.log.push((game.turn === BLACK ? "●" : "○") + "パス");
+      $("breakdown").innerHTML = "<span class='mv'>" +
+        (game.turn === BLACK ? "黒" : "白") + "はパス</span>";
+      game.turn = -game.turn;
+      renderGame();
+      return true;
+    }
+    const chosen = chooseMove(game.board, game.turn, allocOf(game.turn)[game.phase],
+      game.phase, game.history, Math.random);
+    const who = (game.turn === BLACK) === game.playerIsBlack ? "あなた" : "相手";
+    game.board = applyMove(game.board, chosen, game.turn);
+    game.history.push(chosen.i);
+    game.lastMove = chosen.i;
+    game.moveCount++;
+    game.log.push((game.turn === BLACK ? "●" : "○") + coord(chosen.i));
+    const parts = chosen.parts.map(p =>
+      p.label + " <span class='pt'>" + (p.points > 0 ? "+" : "") +
+      (Math.round(p.points * 10) / 10) + "</span>").join("　");
+    $("breakdown").innerHTML = "<span class='mv'>" + game.moveCount + "手目 " +
+      (game.turn === BLACK ? "●" : "○") + coord(chosen.i) + "（" + who + "）</span><br>" +
+      parts + "　＝ " + (Math.round(chosen.score * 10) / 10);
+    game.turn = -game.turn;
+    if (!legalMoves(game.board, BLACK).length && !legalMoves(game.board, WHITE).length) {
+      renderGame(); finishGame(); return false;
+    }
+    renderGame();
+    return true;
+  }
+  function finishGame() {
+    if (game.finished) return;
+    game.finished = true;
+    stopTimer();
+    const counts = countStones(game.board);
+    const mine = game.playerIsBlack ? counts.black : counts.white;
+    const theirs = game.playerIsBlack ? counts.white : counts.black;
+    const verdict = mine > theirs ? "勝ち" : mine < theirs ? "負け" : "引き分け";
+    if (mine > theirs) streak++;
+    else if (mine < theirs) streak = 0;
+    $("verdict").textContent = verdict;
+    $("verdict").className = "verdict" + (mine > theirs ? " win" : "");
+    $("resultSub").textContent = mine + " 対 " + theirs + "　連勝 " + streak;
+    $("controls").classList.add("hidden");
+    $("resultBox").classList.remove("hidden");
+    renderStreak(); renderGame();
+  }
+  function renderGame() {
+    const counts = countStones(game.board);
+    const mine = game.playerIsBlack ? counts.black : counts.white;
+    const theirs = game.playerIsBlack ? counts.white : counts.black;
+    $("scoreYou").innerHTML = (game.playerIsBlack ? "●" : "○") +
+      "あなた <span class='num'>" + mine + "</span>";
+    $("scoreOpp").innerHTML = (game.playerIsBlack ? "○" : "●") +
+      "相手 <span class='num'>" + theirs + "</span>";
+    $("scoreMeta").textContent = PHASE_NAMES[game.phase] + "・" + game.moveCount + "手";
+    $("board").innerHTML = game.board.map((v, i) =>
+      "<div class='cell" + (i === game.lastMove ? " last" : "") + "'>" +
+      (v === BLACK ? "<div class='stone b'></div>" : v === WHITE ? "<div class='stone w'></div>" : "") +
+      "</div>").join("");
+    $("moveList").textContent = game.log.map((s, i) => (i + 1) + "." + s).join(" ");
+  }
+  function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
+  function schedule() {
+    stopTimer();
+    if (paused || !game || game.finished) return;
+    timer = setTimeout(() => { if (stepOnce()) schedule(); }, 750 / speed);
+  }
+
+  $("startBtn").onclick = startMatch;
+  $("pauseBtn").onclick = () => {
+    paused = !paused;
+    $("pauseBtn").textContent = paused ? "再生" : "一時停止";
+    schedule();
+  };
+  $("stepBtn").onclick = () => { paused = true; $("pauseBtn").textContent = "再生"; stopTimer(); stepOnce(); };
+  $("speedBtn").onclick = () => {
+    speed = speed === 1 ? 2 : speed === 2 ? 4 : 1;
+    $("speedBtn").textContent = "速度 ×" + speed;
+    schedule();
+  };
+  $("finishBtn").onclick = () => { stopTimer(); while (stepOnce()) {} };
+  $("nextBtn").onclick = () => {
+    opponent = generateOpponent(Math.random);
+    $("gameScreen").classList.add("hidden");
+    $("allocScreen").classList.remove("hidden");
+    renderAlloc();
+  };
+  $("rematchBtn").onclick = () => {
+    $("gameScreen").classList.add("hidden");
+    $("allocScreen").classList.remove("hidden");
+    renderAlloc();
+  };
+
+  renderPresets(); renderWish(); renderAlloc();
+}
+</script>
+</body>
+</html>
